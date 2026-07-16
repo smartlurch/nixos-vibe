@@ -106,7 +106,116 @@ After rebooting:
 - [ ] **Power profiles**: `powerprofilesctl list` shows available profiles
 - [ ] **Bluetooth**: `bluetoothctl list` shows adapter
 
-## 7. Flatpak Joplin
+## 7. VM Deployment (Proxmox)
+
+Deploy the `proxmox-vm` configuration on a Proxmox VM with a fresh NixOS install.
+
+### 7.1 Prerequisites
+
+The same prerequisites from the laptop section apply:
+- NixOS minimal ISO (download from https://nixos.org/download)
+- Internet connection
+- `root` or `sudo` access
+
+### 7.2 Create the Proxmox VM
+
+Create a VM in Proxmox with these settings:
+
+| Setting | Value | Notes |
+|---------|-------|-------|
+| OS | NixOS minimal ISO | Attach the ISO as a CD/DVD drive |
+| System | OVMF (UEFI) | Required for systemd-boot; add TPM if desired |
+| Disk | VirtIO (SCSI) | Use VirtIO for better performance |
+| CPU | host type | Passthrough CPU features for optimal performance |
+| Network | VirtIO (paravirtualized) | Bridged or NAT depending on your setup |
+| Serial | Serial console `ttyS0` | Enable for headless access via `qm terminal` |
+
+> **UEFI vs BIOS**: The VM hardware config uses `systemd-boot` (UEFI). If your Proxmox VM is set to BIOS/SeaBIOS instead of OVMF (UEFI), switch the bootloader in `hosts/proxmox-vm/hardware.nix`:
+> ```nix
+> # For OVMF/UEFI (default):
+> boot.loader.systemd-boot.enable = true;
+> boot.loader.efi.canTouchEfiVariables = true;
+>
+> # For BIOS/SeaBIOS (uncomment and remove the UEFI lines):
+> # boot.loader.grub.enable = true;
+> # boot.loader.grub.device = "/dev/sda";  # or /dev/vda
+> ```
+
+### 7.3 Install NixOS
+
+Boot the VM from the NixOS ISO. At the installation shell:
+
+**Prepare the system:**
+```bash
+sudo -i
+nix-shell -p git
+```
+
+**Partition and format** (adjust device as needed — check `lsblk`):
+```bash
+# Example for VirtIO disk at /dev/vda with UEFI:
+parted /dev/vda -- mklabel gpt
+parted /dev/vda -- mkpart primary 512MiB 100%
+parted /dev/vda -- mkpart ESP fat32 1MiB 512MiB
+parted /dev/vda -- set 2 esp on
+mkfs.ext4 -L nixos /dev/vda1
+mkfs.fat -F 32 -n boot /dev/vda2
+mount /dev/disk/by-label/nixos /mnt
+mkdir /mnt/boot
+mount /dev/disk/by-label/boot /mnt/boot
+```
+
+**Enable flakes in the installer:**
+```bash
+mkdir -p /etc/nixos
+cat >> /etc/nixos/configuration.nix << 'EOF'
+{ config, pkgs, ... }: {
+  nix.settings.experimental-features = [ "nix-command" "flakes" ];
+}
+EOF
+nixos-rebuild switch  # re-login or source profile after
+```
+
+**Clone the configuration and generate hardware config:**
+```bash
+cd /mnt
+git clone https://github.com/<user>/nix-config.git /mnt/etc/nixos
+nixos-generate-config --root /mnt --dir /mnt/etc/nixos/hosts/proxmox-vm
+```
+
+**Review the generated hardware config** at `hosts/proxmox-vm/hardware.nix` — check that the VirtIO kernel modules and serial console settings are preserved. Overwrite with the template versions if needed.
+
+### 7.4 Lock and Build
+
+```bash
+nix flake lock
+nixos-rebuild switch --flake /mnt#proxmox-vm
+```
+
+The VM build is faster than the laptop — no niri, Noctalia, or GDM to compile.
+
+### 7.5 Post-Deploy Verification (Headless)
+
+After rebooting into the new config (via serial console or SSH):
+
+- [ ] **Serial console**: Log in via `qm terminal <VM_ID>` or SSH
+- [ ] **No display services**: `systemctl list-units | grep -E '(gdm|display-manager|niri|noctalia)'` — should return nothing
+- [ ] **Packages**: Run `which nvim zed firefox btm` — all should resolve
+- [ ] **Network**: `ping -c 1 nixos.org` — internet reachable
+- [ ] **Home Manager**: `home-manager generations` — shows current generation
+- [ ] **Shell aliases**: `ll` → eza output, `cat` → bat, `top` → btm
+
+### 7.6 Updating
+
+```bash
+cd /etc/nixos
+nix flake update
+nixos-rebuild switch --flake /etc/nixos#proxmox-vm
+```
+
+---
+
+## 8. Flatpak Joplin
 
 Joplin is declared in `system.nix` via `services.flatpak.packages`. If it didn't install during rebuild, run:
 

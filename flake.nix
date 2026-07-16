@@ -1,5 +1,5 @@
 {
-  description = "NixOS configuration for ThinkPad T14 Gen1 AMD";
+  description = "NixOS configuration for T14 Gen1 AMD and Proxmox VM";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -40,6 +40,23 @@
               useUserPackages = true;
               extraSpecialArgs = { inherit noctalia; };
               users.lurch = import ./home/t14-g1;
+            };
+          }
+        ];
+      };
+
+      nixosConfigurations.proxmox-vm = nixpkgs.lib.nixosSystem {
+        inherit system;
+        modules = [
+          ./hosts/proxmox-vm/hardware.nix
+          ./hosts/proxmox-vm/system.nix
+
+          home-manager.nixosModules.home-manager
+          {
+            home-manager = {
+              useGlobalPkgs = true;
+              useUserPackages = true;
+              users.lurch = import ./home/proxmox-vm;
             };
           }
         ];

@@ -2,7 +2,7 @@
 
 {
   imports = [
-    ./programs.nix
+    ../../modules/home-core.nix
     ./niri.nix
     noctalia.homeModules.default
   ];

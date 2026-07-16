@@ -1,7 +1,10 @@
 { config, lib, pkgs, noctalia, ... }:
 
 {
-  imports = [ noctalia.nixosModules.default ];
+  imports = [
+    ../../modules/system-core.nix
+    noctalia.nixosModules.default
+  ];
 
   system.stateVersion = "25.05";
 
@@ -9,20 +12,14 @@
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
 
   networking.hostName = "t14-g1";
-  networking.networkmanager.enable = true;
 
   services.gvfs.enable = true;
   services.dbus.enable = true;
   services.udisks2.enable = true;
 
-  services.flatpak = {
-    enable = true;
-    packages = [ "net.cozic.joplin_desktop" ];
-  };
+  services.flatpak.packages = [ "net.cozic.joplin_desktop" ];
 
   services.power-profiles-daemon.enable = true;
-
-  services.upower.enable = true;
 
   services.gnome.gnome-keyring.enable = true;
 
@@ -33,21 +30,6 @@
   i18n.defaultLocale = "en_US.UTF-8";
 
   services.xserver.xkb.layout = "us";
-
-  environment.systemPackages = with pkgs; [
-    zed-editor
-    alacritty
-    neovim
-    bottom
-    btop
-    bat
-    dust
-    dysk
-    eza
-    firefox
-    fzf
-    zoxide
-  ];
 
   programs.niri.enable = true;
 
